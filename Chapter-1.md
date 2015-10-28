@@ -47,3 +47,16 @@ private:
     * enum hack의 경우 보다 #define에 가깝다.
     * enum의 주소를 취하는 것은 불법이며, 안전하게 const 객체에 대한 메모리를 컴파일러가 만들지 않는다. 
      
+### #define으로 매크로를 정의하지 말고 inline 함수에 대한 템플릿을 준비하자
+````c++
+template<typename T>
+inline void callWithMax(const T& a, const T& b)
+{
+    f(a > b ? a : b);
+}
+````
+
+## const를 사용하자
+* 함수 선언문에 있어서 const는 함수 반환 값, 각각의 매개변수, 멤버 함수 앞에 붙을 수 있고, 함수 전체에 대해서 붙일 수 있다.
+###
+
