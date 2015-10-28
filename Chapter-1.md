@@ -55,9 +55,81 @@ inline void callWithMax(const T& a, const T& b)
     f(a > b ? a : b);
 }
 ````
+* 잘 못 쓰기는 어렵게, 잘 쓰기는 쉽게 만들어야 한다.
+* #define 매크로 함수의 경우 컴파일 시점에 문자가 그대로 치환되는 것이기때문에 잘못쓰기 너무 쉬워진다.
+    * 가능하면 다 뜯어내자
+    * 내 의도와 상관없이 사용될 여지가 너무 높아짐
 
-## const를 사용하자
+## const를 최대한 사용하자
 * 함수 선언문에 있어서 const는 함수 반환 값, 각각의 매개변수, 멤버 함수 앞에 붙을 수 있고, 함수 전체에 대해서 붙일 수 있다.
 ### 상수 멤버 함수
-* 
+* const를 사용하는 이유
+    * 첫번 째 이유는 클래스의 인터페이스를 이해하기 좋게 하기 위해서.
+    * 둘 째 이유는 C++핵심 기법 중 하나인 reference-to-const를 사용하기 위해서.
+* const 있고 없고의 차이만 있는 멤버 함수들은 오버로딩이 가능하다.
+* const라는 것
+    * 비트수준 상수성(bitwise constness)
+        * 어떤 멤버 함수가 그 객체의 어떤 데이터도 건드리지 않는 것.
+        * C++에서 정의하고 있는 상수성.
+    * 논리적 상수성(logical constness)
+        * mutable 을 사용하여 사용자 수준에서의 const를 유지한다.
+
+### 상수 및 비상수 멤버 함수에서 코드 중복을 피하는 방법
+````c++
+class TextBlock {
+public:
+    ...
+    const char& operator[](std::size_t position) const
+    {
+        ...
+        ...
+        return text[position];
+    }
+
+    char& operator[](std::size_t position)
+    {
+        return
+            const_cast<char&>(                  // op[]의 반환 타입에 캐스팅을 적용, const를 떼어냅니다.
+                static_cast<const TextBlock&>   // *this의 타입에 const를 붙입니다.
+                (*this)[position]               // op[]의 상수 버전을 호출합니다.
+            );    
+    }
+    ...
+};
+````
+* 무한 재귀 호출을 피하기 위해 상수 operator[]를 호출하고 싶다고 이야기를 해줘야함.
+* 직접적인 방법이 없음으로 *this의 타입캐스팅을 차선책으로 사용.
+
+
+## 객체를 사용하기 전에 반드시 초기화하자
+### 가장 좋은 방법은 모든 객체를 사용하기 전에 항상 초기화 하는 것
+* C++11 에서는 헤더 클래스 맴버 변수 선언과 동시에 초기화를 할 수 있다.
+* 클래스 데이터 멤버는 그들이 선언된 순서대로 초기화 된다.
+
+### 서로 다른 번역 단위에 정의된 비지역 정적 객체들 사이의 상대적인 초기화 순서는 정해져 있지 않다.
+* 해결 방법으로 비지역 정적 객체를 하나씩 맡는 함수를 준비하고 이 안에 각 객체를 넣는다.
+* 함수 속에서도 이들은 정적 객체로 설정하고, 그 함수에서는 이들에 대한 참조자를 반환한다.
+````c++
+class FileSystem{...};
+FileSystem& tfs()
+{
+    static FileSystem fs;
+    return fs;
+}
+
+class Directory{...};
+Directory::Directory( params )
+{
+    ...
+    std::size_t disks = tfs().numDisks();
+    ...
+}
+
+Directory& tempDir()
+{
+    static Directory td;
+    return td;
+}
+````
+
 
