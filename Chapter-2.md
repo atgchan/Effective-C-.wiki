@@ -176,4 +176,73 @@ class BuyTransaction: public Transaction
 
 * 미초기화된 데이터 멤버는 정의되지 않은 상태에 있다.
 
+##항목 10: 대입 연산자는 *this의 참조자를 반환하게 하자
+###c++의 대입연산자는 여러 개가 사슬처럼 엮일 수 있다.
+* 이러한 기능을 위해서 convention으로 대입 연산자가 좌변 인자에 대한 참조자를 반환하도록 구현하자.
+* 단순 대입 연산자 이외에도 모든 연산자에 마찬가지로 적용한다.
+````c++
+class Widget
+{
+public:
+	...
+	Widget& operator=(const Widget& rhs)
+	{
+		...
+		return *this;
+	}
+	
+	Widget& oprator+=(const Widget& rhs)
+	{
+		...
+		return *this;
+	}
+};
+````
 
+##항목 11: operator=에서는 자기대입에 대한 처리가 빠지지 않도록 하자
+### self assignment란 어떤 객체가 자기 자신에 대해 대입 연산자를 적용하는 것을 말한다.
+````c++
+class Widget { ... };
+
+Widget w;
+...
+
+w = w; //자기에 대한 대입
+
+a[i] = a[j]; //자기대입의 또 다른 가능성
+
+*px = *py; //또 다른 가능성
+````
+* 위와 같은 자기 대입은 여러 곳에서 하나의 객체를 참조하는 상태라고 불린다.(aliasing)
+````c++
+Widget&
+Widget::operator=(const Widget& rhs)
+{
+   if (this == &rhs) return *this; //전통적인 방식의 identity test
+
+   delete pb;
+   pb = new Bitmap(*rhs.pb);
+   return *this;
+}
+````
+* 위에서 문제는 *this 객체와 rhs가 같은 객체일 가능성이 있다는 것이다.
+* 이럴 경우 delete 연산자가 rhs객체까지 적용되 버린다. 
+* 전통적인 방식의 identity test는 작동은 하지만 이전 버전의 operator=은 자기대입에 안전하지 못할 뿐만 아니라 예외에도 안전하지 않다.
+   * 만약 new Bitmap에서 예외가 터지게 되면 Widget 객체는 삭제된 Bitmap을 가리키는 포인터를 껴안고 홀로 남게 된다.
+
+### 복사 후 맞바꾸기 기법
+````c++
+class Widget
+{
+   ...
+   void swap(Widget& rhs);
+   ...
+}
+
+Widget& Widget::operator=(const Widget& rhs)
+{
+   Widget temp(rhs);
+   swap(temp);
+   return *this;
+}
+````
