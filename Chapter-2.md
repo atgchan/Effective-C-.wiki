@@ -127,7 +127,7 @@ public:
 Transaction::Transaction(const std::string& LogInfo)
 {
    ...
-   logTransaction(LogInfo);
+   logTransaction(LogInfo); // 가상함수를 호출하고 있음.
 }
 
 class BuyTransaction: public Transaction {
@@ -141,3 +141,39 @@ private:
    static std::string createLogString( parameters );
 };
 ````
+* 해결법은?
+    * logTransaction을 Transaction 클래스의 비가상 멤버 함수로 바꾼다.
+    * 파생 클래스의 생성자들이 필요한 로그 정보를 Transaction의 생성자로 넘기는 규칙을 만든다.
+
+````c++
+class Transaction
+{
+	public:
+		explicit Transaction(const std::string logInfo);
+		void logTransaction(const std::string& logInfo) const; //이제 비가상 함수
+		...
+};
+
+Transaction::Transaction(const std::string& logInfo)
+{
+	...
+	logTransaction(logInfo);
+}
+
+class BuyTransaction: public Transaction
+{
+	public:
+		BuyTransaction( parameters )
+		: Transaction(createLogString( parameters ))
+		{ ... }
+
+	...
+
+	private:
+		static std::string createLogString( parameters );
+};
+````
+
+* 미초기화된 데이터 멤버는 정의되지 않은 상태에 있다.
+
+
