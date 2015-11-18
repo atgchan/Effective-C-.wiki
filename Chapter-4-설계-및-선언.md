@@ -31,6 +31,7 @@ Date d(Month(3), Day(30), Year(1995));
 
 * 일관성을 유지하라.
     * 함수명, 반환 타입 등
+        * stl에서 size(), begin() 등 명칭을 통일하면 하나만 알면 다 알 수 있게 인터페이스를 맞춘다.
     * tr1::shared_ptr을 사용하면 사용자가 무심코 저지를 수 있는 실수 몇 가지를 쉽게 없앨 수 있다.
 
 
@@ -55,6 +56,31 @@ Date d(Month(3), Day(30), Year(1995));
 * 복사손실 문제가 없어진다.
 * 기본제공 타입 및 STL 반복자, 함수 객체 타입에는 맞지 않는다.
 
+````c++
+class Window {
+public:
+  ...
+  std::string name() const;
+  virtual void display() const;
+};
+
+class WindowWithScrollBars: public Window {
+public:
+  ...
+  virtual void display() const;
+};
+
+void printNameAndDisplay(Window w) //매개변수가 Window이기때문에 함수를 호출하며 상속받은 WindowWithScrollBars를 넘겨주면 값이 잘려나간다.  
+{
+  std::cout << w.name();
+  w.display();
+}
+
+void printNameAndDisplay(const Window &w) { ... }// 이렇게 하면 잘려나가지 않는다.
+
+WindowWithScrollBars wwsb;
+printNameAndDisplay(wwsb);
+````
 
 # 항목 21: 함수에서 객체를 반환해야 할 경우에 참조자를 반환하려고 들지 말자
 
