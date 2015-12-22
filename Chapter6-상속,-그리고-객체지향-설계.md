@@ -45,14 +45,14 @@
 
 ### 가상 함수는 반드시 private 멤버로 두어야 한다고 생각하는 사람들이 있다.
 * 이 때 사용하는 방법이 non-virtual interface (NVI) 라고 알려져 있는 Template method의 C++버전 구현이다.
-////c++
+````c++
 class GameCharacter {
 public:
   int healthValue() const // 파생 클래스는 이 함수를 재정의 할 수 없다.
   {
-    ...
+    ... // 사전 동작 수행
     int retVal = doHealthValue(); // 실제 동작 수행 부분
-    ...
+    ... // 사후 동작 수행
     return retVal;
   }
   ...
@@ -62,4 +62,32 @@ private:
     ...
   }
 };
-////
+````
+* 위 NVI 관용구의 이점은 가상 함수가 호출되기 전 어떤 상태를 구성하고 호출된 후 그 상태를 없애는 작업이 랩퍼를 통해 공간적으로 보장이 된다는 것.
+* 뮤텍스 잠금을 건다든지, 로그를 만든다든지, 클래스의 불변속성과 함수의 사전조건이 만족되었나를 검증하는 작업 등이 '사전' 동작에 들어갈 수 있다.
+* '사후' 동작으로는 뮤텍스 잠금을 푼다든지, 함수의 사후조건을 점검하고 클래스의 불변속성을 재검증하는 작업 등을 할 수 있다.
+* 즉 파생 클래스는 함수를 재정의 할 수 있지만, 그 동작이 수행될 시점을 지정하는 것은 기본 클래스의 고유 권한이 된다.
+
+### 함수 포인터로 구현한 전략 패턴
+* 위의 예제에서 캐릭터의 체력치를 계산하는 부분이 궂이 캐릭터의 일부일 필요가 없다.
+* 각 캐릭터의 생성자에 체력치 계산용 함수의 포인터를 넘기게 만들고 이 함수를 호출해서 계산을 수행할 수 도 있다.
+````c++
+class GameCharacter; // 전방 선언
+
+int defaultHealthCalc(const GameCharacter& gc); //체력치 계산에 대한 기본 알고리즘을 구현한 함수
+
+class GameCharacter {
+public:
+  typedef int (*HealthCalcFunc)(const GameCharacter&);
+
+  explicit GameCharacter(HealthCalcFunc hcf = defaultHealthCalc)
+  : healthFunc(hcf)
+  {}
+
+  int healthValue() const
+  { return healthFunc(*this); }
+  ...
+private:
+  HealthCalcFunc healthFunc;
+};
+````
