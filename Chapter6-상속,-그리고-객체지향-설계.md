@@ -207,3 +207,92 @@ private:
     + 가상 함수를 함수 포인터 데이터 멤버로 대체한다. 단점은 그 클래스의 public 멤버가 아닌 것들은 접근할 수 없다.
     + 가상 함수를 tr1::function 데이터 멤버로 대체한다. 일반화된 함수 포인터처럼 동작하나 주어진 대상 시그니처와 호환되는 모든 함수호출성 개체를 지원한다.
     + 한쪽 클래스 계통에 속해 있는 가상 함수를 다른 쪽 계통에 속해 있는 가상 함수로 대체한다.
+
+
+# 항목 36: 상속받은 비가상 함수를 파생 클래스에서 재정의하는 것은 절대 금물!
+* 클래스 B를 상속받은 클래스 D에서 D->mf();를 호출할 때 D에서 mf()가 재정의 되어있다면 형변환 시 B의 함수가 불리나 변환하지 않으면 D의 함수가 불린다.
+* 이렇게 동작하는 이유는 B::mf 및 D::mf 등의 비가상 함수는 정적 바인딩으로 묶이기 때문이다.
+    + 바인딩이란 프로그램 소스에 쓰인 각종 내부 요소, 이름, 식별자들에 대해 값 혹은 속성을 확정하는 과정을 일컫는다.
+    + 이 과정이 빌드 중에 이루어 지면 정적 바인딩이라 하고, 실행 중에 이루어지면 동적 바인딩이라고 한다.
+    + C++의 가상 함수의 바인딩은 문서상으로는 동적 바인딩으로 되어 있으나, 구현상으로는 런타임 성능을 높이기 위해 정적 바인딩을 쓰고 있다.
+    + 즉, 컴파일 중에 아예 가상 함수 테이블을 파생 클래스에 맞게 바꿈으로써 걷보기에는 파생 클래스 타입에서 오버라이드한 가상 함수를 호출하는 것처럼 보이게 만드는 것이다.
+* 반면 가상 함수의 경우엔 동적 바인딩으로 묶인다.
+* 만약 mf 함수가 가상 함수였다면, mf가 pB에서 호출되든 pD에서 호출되든 D::mf가 호출된다.
+
+
+# 항목 37: 어떤 함수에 대해서도 상속받은 기본 매개변수 값은 절대로 재정의하지 말자
+* 가상 함수는 동적으로 바인딩되지만, 기본 매개변수 값은 정적으로 바인딩 된다.
+* 객체의 정적 타입은 프로그램 소스 안에 우리가 써놓은 선언문을 통해 그 객체가 갖는 타입이다.
+````c++
+class Shape {
+public:
+  enum ShapeColor { Red, Green, Blue };
+
+  // 모든 도형은 자기 자신을 그리는 함수를 제공해야 한다.
+  virtual void draw(ShapeColor color = Red) const = 0;
+  ...
+};
+
+class Rectangle: public Shape {
+public:
+  virtual void draw(ShapeColor color = Green) const; // 기본 매개변수 값이 달라졌다.
+  ...
+};
+
+class Circle: public Shape {
+public:
+  virtual void draw(ShapeColor color) const;
+  ...
+}
+````
+* Shape *pc = new Circle; 의 경우 각각의 정적 타입은 모두 Shape* 이다.
+* 하지만 이들이 진짜로 가르키는 대상이 달라지지는 않는다.
+* 객체의 동적 타입은 현재 그 객체가 진짜로 무엇이냐에 따라 결정되는 타입이다.
+* pc의 동적 타입은 Circle* 이 된다.
+* 동적 타입은 대개 프로그램이 실행되는 도중 대입문을 통해 바뀐다.
+* 그리고 가상 함수는 동적으로 바인딩 된다. 호출이 일어난 객체의 동적 타입에 따라 어떤 함수가 호출될지 결정된다.
+* 하지만 가상 함수는 동적으로 바인딩 되어있지만 기본 매개변수는 정적으로 바인딩되어 있다.
+* 즉 파생클래스에 정의된 가상함수를 호출하면서 기본 클래스에 정의된 기본 매개변수 값을 사용해버릴 수 있게 된다.
+    + 만약 함수의 기본 매개변수가 동적으로 바인딩된다면, 프로그램 실행 중에 가상 함수의 기본 매개변수 값을 결정할 방법을 컴파일러쪽에서 마련해야 한다.
+    + 지금의 매커니즘은 속도 유지와 구현 간편성에 무게를 더 두어 내린 결정의 결과.
+
+````c++
+class Shape {
+public:
+  enum ShapeColor { Red, Green, Blue };
+  
+  virtual void draw(ShapeColor color = Red) const = 0;
+  ...
+};
+
+class Rectangle: public Shape {
+public:
+  virtual void draw(ShapeColor color = Red) const;
+  ...
+};
+````
+* 그렇다고 위와 같은 코드는 중복성 + 의존성으로 매우 안좋다.
+* 다른 방법으로 눈을 돌려보는 것이 현명한 방법이다.
+* 비가상 인터페이스 NVI 관용구를 사용하자.
+````c++
+class Shape {
+public:
+  enum ShapeColor { Red, Green, Blue };
+  
+  void draw(ShapeColor color = Red) const
+  {
+    doDraw(color);
+  }
+
+private:
+  virtual void doDraw(ShapeColor color) const = 0; //진짜 작업이 이루어짐
+  ...
+};
+
+class Rectangle: public Shape {
+public:
+  virtual void doDraw(ShapeColor color) const; //기본 매개변수 값이 없다.
+  ...
+};
+````
+* 비가상 함수는 파생 클래스에서 오버라이드되면 안 되기 때문에 위와 같이 설계하면 draw 함수의 color 매개변수에 대한 기본값을 깔끔하게 Red로 고정시킬 수 있다.
