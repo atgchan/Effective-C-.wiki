@@ -91,3 +91,119 @@ private:
   HealthCalcFunc healthFunc;
 };
 ````
+* 위와 같은 설계는 몇 가지 재미있는 융통성을 가지고 있다.
+    + 같은 캐릭터 타입으로부터 만들어진 객체들도 체력치 계산 함수를 각각 다르게 가질 수 있다.
+    + 게임이 실행되는 도중에 캐릭터에 대한 체력치 계산 함수를 바꿀 수 있다.
+* 하지만 단점도 있는 법!
+    + 체력치 계산 함수가 GameCharacter 클래스 계통의 멤버 함수가 아니라는 점은, 체력치가 계산되는 대상 객체의 비공개 데이터는 이 함수로 접근 할 수 없다는 뜻도 된다.
+    + public 영역에 없는 부분을 비멤버 함수도 접근할 수 있게 하려면 그 클래스의 캡슐화를 약화시키는 방법밖에는 없다는 것이 일반적인 법칙이다. 이러한 trade off는 설계를 보면서 스스로 판단해랏.
+
+### tr1::function으로 구현한 전략 패턴
+* 위 계열의 객체는 함수호출성 개체(callable entity)를 가질 수 있고, 이들 개체는 주어진 시점에서 예상되는 시그니처와 호환되는 시그니처를 가지고 있다.
+````c++
+class GameCharacter;
+int defaultHealthCalc(const GameCharacter& gc);
+
+class GameCharacter {
+public:
+  //HealthCalcFunc는 함수호출성 개체로서, GameCharacter와 호환되는 어떤 것이는 넘겨 받아서 호출될 수 있으며 
+  //int와 호환되는 모든 타입의 객체를 반환한다.
+  typedef std::tr1::function<int (const GameCharacter&)> HealthCalcFunc;
+
+  explicit GameCharacter(HealthCalcFunc hcf = defaultHealthCalc)
+  : healthFunc(hcf)
+  {}
+
+  int healthValue() const
+  { return healthFunc(*this); }
+  ...
+private:
+  HealthCalcFunc healthFunc;
+};
+````
+* HealthCalcFunc 타입은 일반화된 함수 포인터 타입처럼 동작한다.
+* tr1::function을 인스턴스화 하기 위해 매개변수로 쓰인 '대상 시그니처'를 보면 'const GameCharacter'에 대한 참조자를 받고 int를 반환하는 함수이다.
+* 이렇게 정의된 function타입으로 만들어진 객체는 앞으로 대상 시그니처와 호환되는 함수호출성 개체를 어떤 것도 가질 수 있다.
+* 여기서 '호환된다'라는 말은 함수호출성 개체의 매개변수 타입이 const GameCharacter& 이거나 const GameCharacter& 으로 암시적 변환이 가능한 타입이며, 반환 타입도 암시적으로 int로 변환될 수 있다는 뜻.
+* 위 와의 차이점은 GameCharacter가 이제는 좀 더 일반화된 함수 포인터를 물게 된다는 것이다.
+* 하지만 이로 인해 생긴 융통성은 대단하다!
+````c++
+short calcHealth(const GameCharacter&); // 체력치 계산 함수. 반환부가 int가 아닌것에 주목!
+
+struct HealthCalculator { // 체력치 계산용 함수 객체를 만들기 위한 클래스.
+  int operator()(const GameCharacter&) const
+  { ... }
+};
+
+class GameLevel {
+public:
+  float health(const GameCharacter&) const; // 체력치 계산에 쓰일 멤버함수. 반환 타입이 int가 아니다.
+  ...
+};
+
+class EvilBadGuy: public GameCharacter {
+  ...
+};
+
+class EyeCandyCharacter: public GameCharacter {
+  ...
+};
+
+EveilBadGuy ebg1(calcHealth); // 체력치 계산용 함수를 사용.
+
+EyeCandyCharacter eccl(HealthCalculator()); // 체력치 계산용 함수 객체를 사용.
+
+GameLevel currentLevel;
+...
+EvilBadGuy ebg2( // 체력치 계산을 위한 멤버 함수를 사용하는 캐릭터.
+  std::tr1::bind(&Gamelevel::health, currentLevel, _1)
+);
+````
+* 위의 bind 정의문은, ebg2의 체력치를 계산하기 위해 GameLevel 클래스의 health 멤버 함수를 써야 한다는 것이다.
+* 현재 GameLevel::health 함수는 매개 변수 하나를 받는 것으로 선언되어 있지만 실제로는 2개를 받는다.
+* GameLevel 객체 하나를 암시적으로 받아들이기 때문.
+* 이 객체는 this 포인터가 가르키는 것이다.
+* 하지만 GameCharacter 객체에 쓰는 체력치 계산 함수가 받는 매개변수는 하나이다.
+* 만약 ebg2의 체력치 계산에 GameLevel::health 함수를 쓰려고 한다면 매개변수 두 개를 받는 함수를 매개변수 한 개만 받는 함수로 바꿔야 한다.
+* 따라서 우리는 위의 예제에서 GameLevel::health 함수가 호출될 때 마다 currentLevel이 사용되도록 묶어준 것이다.
+* ebg2의 체력치 계산 함수는 항상 currentLevel 만을 GameLevel 객체로 쓴다고 지정한 것.
+* _1은 ebg2에 대해 currentLevel과 묶인 GameLevel::health 함수를 호출할 때 넘기는 첫 번째 자리의 매개변수를 뜻한다.
+    + 숫자 형태의 토큰은 tr1::bind로 묶인 함수를 호출할 때 대체할 자유 매개변수 리스트에 대한 자리채움자이다.
+
+### 고전적인 전략 패턴
+* 체력치 계산 함수를 나타내는 클래스 계통을 아예 따로 만들고, 실제 체력치 계산 함수는 이 클래스 계통의 가상 멤버 함수로 만드는 것.
+````c++
+class GameCharacter;
+
+class HealthCalcFunc {
+public:
+  ...
+  virtual int calc(const GameCharacter& gc) const
+  { ... }
+  ...
+};
+
+HealthCalcFunc defaultHealthCalc;
+
+class GameCharacter {
+public:
+  explicit GameCharacter(HealthCalcFunc *phcf = &defaultHealthCalc)
+  : pHealthCalc(phcf)
+  {}
+
+  int healthValue() const
+  { return pHealthCalc->calc(*this); }
+  ...
+private:
+  HealthCalcFunc *pHealthCalc;
+};
+````
+* '표준적인' 전략 패턴 구현 방법에 친숙한 경우 빨리 이해할 수 있다.
+* HealthCalcFunc 클래스 계통에 파생 클래스를 추가함으로써 기존의 체력치 계산 알고리즘을 조정/개조 할 수 있는 가능성을 열어놓았다.
+
+### 이번 항목 요약
+* 어떤 문제를 해결하기 위한 설계를 찾을 때 가상 함수를 대신하는 방법들도 고려해 보자.
+    + 비가상 인터페이스 관용구를 사용한다. (NVI) : NVI는 그 자체로 템플릿 메서드 패턴의 한 예이다.
+    + 가상 함수를 함수 포인터 데이터 멤버로 대체한다. 단점은 그 클래스의 public 멤버가 아닌 것들은 접근할 수 없다.
+    + 가상 함수를 tr1::function 데이터 멤버로 대체한다. 일반화된 함수 포인터처럼 동작하나 주어진 대상 시그니처와 호환되는 모든 함수호출성 개체를 지원한다.
+    + 한쪽 클래스 계통에 속해 있는 가상 함수를 다른 쪽 계통에 속해 있는 가상 함수로 대체한다.
